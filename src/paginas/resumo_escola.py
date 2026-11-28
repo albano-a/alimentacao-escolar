@@ -8,6 +8,7 @@ import streamlit as st
 import charts
 from data import FLAGS
 from formatting import formatar
+from ui import cartoes, grafico
 
 _COLUNAS_SOMADAS = [
     *charts.REFEICOES,
@@ -16,21 +17,16 @@ _COLUNAS_SOMADAS = [
 
 
 def _dias_totais(linhas: pd.DataFrame):
-    """Dias letivos no período: soma dos dias de cada mês (máximo entre as
-    turmas do mesmo escola/mês — são sempre iguais). Usar só o máximo
-    subconta quando há vários meses filtrados."""
-    if "Mês" in linhas.columns:
-        return linhas.groupby("Mês")["Dias letivos"].max().sum()
-    return linhas["Dias letivos"].max()
+    """Dias letivos no período: soma, entre os meses com algum lançamento, dos
+    dias de cada mês (máximo entre as turmas)."""
+    com_dado = linhas.dropna(subset=charts.REFEICOES, how="all")
+    return com_dado.groupby("Mês")["Dias letivos"].max().sum()
 
 
 def _resumo_escola(linhas: pd.DataFrame) -> pd.Series:
     """Uma escola pode ter mais de uma linha (uma por modalidade/turma, ex.: E.F.
     e E.J.A. na mesma escola). Isso soma os números para dar um resumo da escola
     inteira, em vez de mostrar só a primeira modalidade encontrada."""
-    if len(linhas) == 1:
-        return linhas.iloc[0]
-
     resumo = linhas.iloc[0].copy()
     resumo[_COLUNAS_SOMADAS] = linhas[_COLUNAS_SOMADAS].sum(min_count=1)
     resumo["Categoria"] = " / ".join(sorted(linhas["Categoria"].unique()))
@@ -75,17 +71,24 @@ def renderizar(df: pd.DataFrame) -> None:
         )
 
     with st.container(border=True):
-        col1, col2, col3, col4, col5 = st.columns(5)
-        col1.metric("Polo", linha["Polo"])
-        col2.metric("Matriculados", formatar(linha.get("Matriculados")))
-        col3.metric("Dias letivos", formatar(linha["Dias letivos"]))
-        col4.metric("Total de refeições", formatar(linha["Total de refeições"]))
-        col5.metric("Média/dia (total)", formatar(linha["Média/dia - Total"], 1))
+        cartoes(
+            [
+                ("Polo", linha["Polo"]),
+                ("Matriculados", formatar(linha.get("Matriculados"))),
+                (
+                    "Dias letivos",
+                    formatar(linha["Dias letivos"]),
+                    "Soma dos meses filtrados que têm refeições lançadas.",
+                ),
+                ("Total de refeições", formatar(linha["Total de refeições"])),
+                ("Média/dia (total)", formatar(linha["Média/dia - Total"], 1)),
+            ]
+        )
 
     matriculados = linha.get("Matriculados")
     if matriculados and matriculados > 0:
         st.caption(
-            f"Refeições por matriculado: {linha['Total de refeições'] / matriculados:.1f} "
+            f"Refeições por matriculado: {formatar(linha['Total de refeições'] / matriculados, 1)} "
             f"no período ({formatar(linha['Total de refeições'])} refeições / "
             f"{formatar(matriculados)} matriculados)."
         )
@@ -97,27 +100,24 @@ def renderizar(df: pd.DataFrame) -> None:
     col_esq, col_dir = st.columns([1, 1.4])
     with col_esq:
         with st.container(border=True):
-            st.plotly_chart(charts.grafico_perfil_escola(linha), use_container_width=True)
+            grafico(charts.grafico_perfil_escola(linha))
     with col_dir:
         with st.container(border=True):
-            st.plotly_chart(
-                charts.grafico_comparacao_escola(linhas, df), use_container_width=True
-            )
+            grafico(charts.grafico_comparacao_escola(linhas, df))
 
     regime = linhas["Regime"].iloc[0] if "Regime" in linhas.columns else None
-    base = charts._media_diaria_por_escola_mes(
-        df.loc[df["Regime"] == regime] if regime is not None and "Regime" in df.columns else df
-    )
-    media_escola = base.loc[base["Escola"] == escola_selecionada, "Média/dia - Total"].mean()
-    media_geral = base["Média/dia - Total"].mean()
-    diferenca = media_escola - media_geral
-    sinal = "acima" if diferenca >= 0 else "abaixo"
-    rotulo_regime = f" do regime {regime}" if pd.notna(regime) else ""
-    st.caption(
-        f"Média/dia total desta escola (média mensal por escola): {media_escola:.1f} — "
-        f"{abs(diferenca):.1f} refeições {sinal} da média geral{rotulo_regime} "
-        f"por escola/mês ({media_geral:.1f})."
-    )
+    base = df if regime is None or pd.isna(regime) else df.loc[df["Regime"] == regime]
+    media_escola = linha["Média/dia - Total"]
+    media_geral = charts.media_diaria_periodo(base).mean()
+    if pd.notna(media_escola):
+        diferenca = media_escola - media_geral
+        sinal = "acima" if diferenca >= 0 else "abaixo"
+        rotulo_regime = f" do regime {regime}" if pd.notna(regime) else ""
+        st.caption(
+            f"Média/dia desta escola: {formatar(media_escola, 1)}, "
+            f"{formatar(abs(diferenca), 1)} refeições {sinal} da média das escolas"
+            f"{rotulo_regime} ({formatar(media_geral, 1)})."
+        )
 
     with st.expander("Ver linhas completas de dados"):
         st.dataframe(linhas, use_container_width=True, hide_index=True)

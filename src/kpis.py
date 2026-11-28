@@ -5,8 +5,15 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from charts import media_diaria_periodo, status_fnde_por_turma
 from data import GRUPOS_ORDEM, REFEICOES, total_matriculados
 from formatting import formatar
+from ui import cartoes
+
+
+def _media_dia(df: pd.DataFrame) -> float:
+    """Média, entre as escolas, das refeições/dia de cada uma no período."""
+    return media_diaria_periodo(df).mean()
 
 
 def renderizar(df: pd.DataFrame) -> None:
@@ -14,40 +21,34 @@ def renderizar(df: pd.DataFrame) -> None:
     matriculados = total_matriculados(df)
     total_refeicoes = df["Total de refeições"].sum()
     per_capita = total_refeicoes / matriculados if matriculados else float("nan")
+    nao_conformes = (status_fnde_por_turma(df)["Status"] == "Não conforme").sum()
 
-    with st.container(border=True):
-        col1, col2, col3, col4, col5, col6 = st.columns(6)
-        col1.metric("Escolas/Unidades", formatar(df["Escola"].nunique()))
-        col2.metric("Matriculados", formatar(matriculados))
-        col3.metric(
+    itens = [
+        ("Escolas/Unidades", formatar(df["Escola"].nunique())),
+        ("Matriculados", formatar(matriculados)),
+        (
             "Total de refeições",
             formatar(total_refeicoes),
-            help=f"Refeições por matriculado no filtro atual: {formatar(per_capita, 1)}.",
-        )
-        if len(grupos_presentes) > 1:
-            col4.metric(
-                "Média/dia (total)",
-                "—",
-                help=(
-                    "Com mais de um grupo de categoria selecionado (Creche e pré-escola "
-                    "e E.F. e E.J.A. têm escalas muito diferentes), uma média única não é "
-                    "representativa. Veja a média/dia por categoria abaixo."
-                ),
-            )
-        else:
-            col4.metric("Média/dia (total)", formatar(df["Média/dia - Total"].mean(), 1))
-        col5.metric("Polos", df["Polo"].nunique())
-        nao_conformes = (df["Conforme FNDE (Art. 14)"] == False).sum()  # noqa: E712 (comparação com <NA> precisa ser explícita)
-        col6.metric(
+            f"Soma dos meses filtrados. Refeições por matriculado no período: {formatar(per_capita, 1)}.",
+        ),
+    ]
+    # Com categorias de escalas muito diferentes, uma média única não diz nada:
+    # ela aparece só por categoria, logo abaixo.
+    if len(grupos_presentes) < 2:
+        itens.append(("Média/dia (total)", formatar(_media_dia(df), 1)))
+    itens += [
+        ("Polos", formatar(df["Polo"].nunique())),
+        (
             "Fora do mínimo FNDE",
             formatar(nao_conformes),
-            help=(
-                "Turmas servindo menos refeições do que o mínimo do Art. 14 da "
-                "Resolução CD/FNDE nº 26/2013 (creche/tempo integral: 3; creche "
-                "parcial: 2). Ver a página 'Conformidade FNDE' para detalhes."
-            ),
-        )
+            "Turmas que, em algum mês do filtro, serviram menos que o mínimo do Art. 14 da "
+            "Resolução CD/FNDE nº 26/2013 (creche/tempo integral: 3; creche "
+            "parcial: 2). Ver a página 'Conformidade FNDE' para detalhes.",
+        ),
+    ]
 
+    with st.container(border=True):
+        cartoes(itens)
     _renderizar_por_tipo(df)
     _renderizar_por_categoria(df, grupos_presentes)
 
@@ -55,9 +56,7 @@ def renderizar(df: pd.DataFrame) -> None:
 def _renderizar_por_tipo(df: pd.DataFrame) -> None:
     with st.container(border=True):
         st.caption("Somatório por tipo de refeição")
-        cols = st.columns(len(REFEICOES))
-        for col, tipo in zip(cols, REFEICOES):
-            col.metric(tipo, formatar(df[tipo].sum()))
+        cartoes([(tipo, formatar(df[tipo].sum())) for tipo in REFEICOES])
 
 
 def _renderizar_por_categoria(df: pd.DataFrame, grupos_presentes) -> None:
@@ -67,12 +66,13 @@ def _renderizar_por_categoria(df: pd.DataFrame, grupos_presentes) -> None:
 
     with st.container(border=True):
         st.caption("Medidores por categoria")
-        cols = st.columns(len(grupos))
-        for col, grupo in zip(cols, grupos):
+        for grupo in grupos:
             sub = df[df["Grupo categoria"] == grupo]
-            with col:
-                st.markdown(f"**{grupo}**")
-                c1, c2, c3 = st.columns(3)
-                c1.metric("Escolas", formatar(sub["Escola"].nunique()))
-                c2.metric("Total", formatar(sub["Total de refeições"].sum()))
-                c3.metric("Média/dia", formatar(sub["Média/dia - Total"].mean(), 1))
+            st.markdown(f"**{grupo}**")
+            cartoes(
+                [
+                    ("Escolas", formatar(sub["Escola"].nunique())),
+                    ("Total", formatar(sub["Total de refeições"].sum())),
+                    ("Média/dia", formatar(_media_dia(sub), 1)),
+                ]
+            )

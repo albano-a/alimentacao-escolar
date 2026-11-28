@@ -9,6 +9,7 @@ import charts
 import kpis
 from data import FLAGS
 from formatting import formatar
+from ui import cartoes, grafico
 
 
 def renderizar(df: pd.DataFrame) -> None:
@@ -16,40 +17,39 @@ def renderizar(df: pd.DataFrame) -> None:
         st.warning("Nenhum registro para os filtros selecionados.")
         return
 
-    kpis.renderizar(df)
+    # Alertas primeiro: é o que pede ação.
     _alertas_minimo(df)
+    _alerta_denuncia(df)
+    kpis.renderizar(df)
     _acompanhamento(df)
 
+    with st.container(border=True):
+        grafico(charts.grafico_evolucao_mensal(df))
+
     col_esq, col_dir = st.columns(2)
     with col_esq:
         with st.container(border=True):
-            st.plotly_chart(charts.grafico_por_polo(df), use_container_width=True)
+            grafico(charts.grafico_por_polo(df))
     with col_dir:
         with st.container(border=True):
-            st.plotly_chart(charts.grafico_total_por_tipo(df), use_container_width=True)
+            grafico(charts.grafico_total_por_tipo(df))
 
     with st.container(border=True):
-        top_n = st.slider(
-            "Quantidade de escolas no ranking", 5, max(5, len(df)), min(20, len(df))
-        )
-        st.plotly_chart(
-            charts.grafico_total_por_escola(df, top_n=top_n), use_container_width=True
-        )
+        top_n = df["Escola"].nunique()
+        if top_n > 5:  # st.slider exige mínimo < máximo
+            top_n = st.slider("Quantidade de escolas no ranking", 5, top_n, min(20, top_n))
+        grafico(charts.grafico_total_por_escola(df, top_n=top_n))
 
-    col_esq, col_dir = st.columns(2)
-    with col_esq:
-        with st.container(border=True):
-            st.plotly_chart(charts.grafico_composicao_percentual(df), use_container_width=True)
-    with col_dir:
-        with st.container(border=True):
-            st.plotly_chart(charts.grafico_dias_letivos_vs_total(df), use_container_width=True)
+    with st.container(border=True):
+        grafico(charts.grafico_composicao_percentual(df, top_n=top_n))
+        st.caption("Mesmas escolas e mesma ordem do ranking acima.")
 
     if df[charts.REFEICOES].isna().any().any():
         with st.container(border=True):
-            st.plotly_chart(charts.grafico_dados_faltantes(df), use_container_width=True)
+            grafico(charts.grafico_dados_faltantes(df))
 
     with st.expander("Mapa de calor: média diária por escola"):
-        st.plotly_chart(charts.heatmap_media_diaria(df), use_container_width=True)
+        grafico(charts.heatmap_media_diaria(df))
 
     with st.expander("Ver dados"):
         st.dataframe(df, use_container_width=True, hide_index=True)
@@ -58,15 +58,26 @@ def renderizar(df: pd.DataFrame) -> None:
 def _alertas_minimo(df: pd.DataFrame) -> None:
     """Aviso curto quando há turmas fora do mínimo do Art. 14 da Res. FNDE 26/2013
     — o detalhe completo mora na página 'Conformidade FNDE'."""
-    nao_conformes = df.loc[df["Conforme FNDE (Art. 14)"] == False]  # noqa: E712
-    if nao_conformes.empty:
+    status = charts.status_fnde_por_turma(df)["Status"]
+    nao_conformes = (status == "Não conforme").sum()
+    if not nao_conformes:
         return
 
     st.warning(
-        f"⚠️ {len(nao_conformes)} turma(s) abaixo do mínimo de refeições do Art. 14 "
-        "da Resolução CD/FNDE nº 26/2013. Veja a página **Conformidade FNDE** na "
-        "barra lateral para o detalhe."
+        f"⚠️ {nao_conformes} turma(s) abaixo do mínimo de refeições do Art. 14 "
+        "da Resolução CD/FNDE nº 26/2013 em algum mês do filtro."
     )
+    pagina_fnde = st.session_state.get("paginas", {}).get("Conformidade FNDE")
+    if pagina_fnde:
+        st.page_link(pagina_fnde, label="Ver detalhes em Conformidade FNDE", icon="➡️")
+
+
+def _alerta_denuncia(df: pd.DataFrame) -> None:
+    if "Denúncia" not in df.columns:
+        return
+    escolas = df.loc[df["Denúncia"].eq(True), "Escola"].nunique()
+    if escolas:
+        st.warning(f"🚨 {escolas} escola(s) com denúncia registrada no filtro atual.")
 
 
 def _acompanhamento(df: pd.DataFrame) -> None:
@@ -78,16 +89,13 @@ def _acompanhamento(df: pd.DataFrame) -> None:
     if not tem_flag.any():
         return
 
-    denominadas = df.loc[df["Denúncia"].eq(True)] if "Denúncia" in df.columns else df.iloc[0:0]
-    if not denominadas.empty:
-        st.warning(f"🚨 {len(denominadas)} turma(s) com denúncia registrada no filtro atual.")
+    def escolas_com(flag: str) -> int:
+        return df.loc[df[flag].eq(True), "Escola"].nunique()
 
     with st.container(border=True):
-        st.caption("Acompanhamento (turmas com registro na planilha)")
-        cols = st.columns(len(flags_presentes))
-        for col, flag in zip(cols, flags_presentes):
-            col.metric(flag, formatar(df[flag].eq(True).sum()))
-        with st.expander("Ver turmas com acompanhamento"):
+        st.caption("Acompanhamento (escolas com registro na planilha em algum mês do filtro)")
+        cartoes([(flag, formatar(escolas_com(flag))) for flag in flags_presentes])
+        with st.expander("Ver registros com acompanhamento"):
             colunas = ["Mês", "Polo", "Escola", "Categoria", *flags_presentes]
             st.dataframe(
                 df.loc[tem_flag, colunas].sort_values(["Mês", "Escola"]),

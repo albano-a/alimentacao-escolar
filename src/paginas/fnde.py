@@ -12,6 +12,7 @@ import streamlit as st
 
 import charts
 from formatting import formatar
+from ui import cartoes, grafico
 
 _URL_RESOLUCAO = (
     "https://www.gov.br/fnde/pt-br/acesso-a-informacao/legislacao/resolucoes/2013/"
@@ -32,32 +33,45 @@ def renderizar(df: pd.DataFrame) -> None:
         "necessidades nutricionais diárias); creche em período parcial → **mínimo 2** "
         "(30%). Para educação básica em período parcial fora de creche, a resolução "
         "não fixa uma quantidade mínima — 1 refeição já atende a 20% e 2 ou mais "
-        "atende a 30% — por isso essas turmas aparecem como **não avaliáveis** aqui.\n\n"
+        "atende a 30% — por isso essas turmas aparecem como **não avaliáveis** aqui. "
+        "Meses sem nenhuma refeição lançada também não são avaliados.\n\n"
         "**O que NÃO é verificado:** os percentuais de necessidades nutricionais "
         "diárias, os limites de sódio/açúcar/gordura (Art. 16) e os testes de "
         "aceitabilidade (Art. 17) exigem dados de composição nutricional que esta "
         "planilha não registra — só é possível conferir a *quantidade* de refeições."
     )
 
-    avaliaveis = df["Conforme FNDE (Art. 14)"].notna().sum()
-    conformes = (df["Conforme FNDE (Art. 14)"] == True).sum()  # noqa: E712
-    nao_conformes = (df["Conforme FNDE (Art. 14)"] == False).sum()  # noqa: E712
+    status = charts.status_fnde_por_turma(df)["Status"]
+    conformes = (status == "Conforme").sum()
+    nao_conformes = (status == "Não conforme").sum()
+    avaliaveis = conformes + nao_conformes
     pct_conforme = (conformes / avaliaveis * 100) if avaliaveis else float("nan")
 
     with st.container(border=True):
-        col1, col2, col3, col4 = st.columns(4)
-        col1.metric("Turmas avaliáveis", formatar(avaliaveis))
-        col2.metric("Conformes", formatar(conformes))
-        col3.metric("Não conformes", formatar(nao_conformes))
-        col4.metric("% de conformidade", formatar(pct_conforme, 1) + "%" if avaliaveis else "—")
+        cartoes(
+            [
+                ("Turmas avaliáveis", formatar(avaliaveis)),
+                ("Conformes", formatar(conformes)),
+                ("Não conformes", formatar(nao_conformes)),
+                ("% de conformidade", formatar(pct_conforme, 1) + "%" if avaliaveis else "—"),
+            ]
+        )
+
+    st.caption(
+        "Contagem por turma: conta como não conforme se ficou abaixo do mínimo em "
+        "qualquer mês do filtro."
+    )
 
     with st.container(border=True):
-        st.plotly_chart(charts.grafico_conformidade_fnde(df), use_container_width=True)
+        grafico(charts.grafico_conformidade_fnde(df))
 
     nao_conformes_df = df.loc[df["Conforme FNDE (Art. 14)"] == False]  # noqa: E712
     if not nao_conformes_df.empty:
         with st.container(border=True):
-            st.warning(f"⚠️ {len(nao_conformes_df)} turma(s) abaixo do mínimo exigido.")
+            st.warning(
+                f"⚠️ {nao_conformes} turma(s) abaixo do mínimo exigido, em "
+                f"{len(nao_conformes_df)} registro(s) mensal(is)."
+            )
             colunas = [
                 "Mês", "Conjunto", "Polo", "Escola", "Categoria", "Regime",
                 "Matriculados",
@@ -70,7 +84,7 @@ def renderizar(df: pd.DataFrame) -> None:
                 hide_index=True,
             )
 
-    with st.expander("Ver todas as turmas não avaliáveis (sem piso fixo na resolução)"):
+    with st.expander("Ver registros não avaliáveis (sem piso fixo ou sem refeições lançadas)"):
         colunas = ["Mês", "Conjunto", "Polo", "Escola", "Categoria", "Regime", "Refeições servidas"]
         st.dataframe(
             df.loc[df["Conforme FNDE (Art. 14)"].isna(), colunas],

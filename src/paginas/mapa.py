@@ -13,6 +13,7 @@ import streamlit as st
 
 import charts
 import localizacao
+from ui import grafico
 
 _UM_DIA = 60 * 60 * 24
 
@@ -49,7 +50,18 @@ def renderizar(df: pd.DataFrame) -> None:
         return
 
     with st.container(border=True):
-        st.plotly_chart(charts.grafico_mapa_escolas(combinado), use_container_width=True)
+        grafico(charts.grafico_mapa_escolas(combinado))
+        st.caption(
+            "Tamanho do ponto: total de refeições. Cor: conformidade FNDE (azul = "
+            "conforme, laranja = não conforme em algum mês, cinza = não avaliável)."
+        )
+        if st.toggle("Mostrar na tabela só as escolas não conformes"):
+            status = charts.status_fnde_por_turma(combinado)
+            st.dataframe(
+                status.loc[status["Status"] == "Não conforme"],
+                width="stretch",
+                hide_index=True,
+            )
 
     sem_local = sorted(set(nomes) - set(localizacoes["Escola"]))
     st.caption(

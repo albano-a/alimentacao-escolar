@@ -230,9 +230,9 @@ def ordenar_meses(meses: list[str]) -> list[str]:
 
 def total_matriculados(df: pd.DataFrame) -> float:
     """Soma os matriculados sem duplicar: a planilha repete o total da escola
-    em cada linha de turma/modalidade, então usa o máximo por
-    (Conjunto, Escola, Mês) antes de somar."""
-    chaves = [c for c in ("Conjunto", "Escola", "Mês") if c in df.columns]
+    em cada linha de turma/modalidade e em cada mês, então usa o máximo por
+    (Conjunto, Escola) antes de somar."""
+    chaves = [c for c in ("Conjunto", "Escola") if c in df.columns]
     if not chaves or "Matriculados" not in df.columns:
         return float("nan")
     return df.groupby(chaves)["Matriculados"].max().sum()
@@ -337,4 +337,6 @@ def carregar_combinado() -> pd.DataFrame:
     df["Conforme FNDE (Art. 14)"] = (
         df["Refeições servidas"] >= df["Mínimo FNDE (Art. 14)"]
     ).astype("boolean")
+    # Mês sem nenhuma refeição lançada é falta de dado, não descumprimento.
+    df.loc[df["Refeições servidas"] == 0, "Conforme FNDE (Art. 14)"] = pd.NA
     return df

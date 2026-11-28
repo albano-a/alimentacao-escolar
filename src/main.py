@@ -27,20 +27,29 @@ st.set_page_config(
     layout="wide",
 )
 
-# Ajustes só de espaçamento/tamanho para telas estreitas (sem mexer em cor/tema):
-# menos preenchimento nas laterais e métricas menores, para caber os cartões de
-# KPI (que ficam em colunas aninhadas) sem apertar demais os números.
+# Ajustes só para telas estreitas (sem mexer em cor/tema): menos preenchimento,
+# métricas menores e um rótulo no botão » que abre as páginas e os filtros.
 st.markdown(
     """
     <style>
     @media (max-width: 640px) {
-        .block-container { padding: 1rem 0.75rem; }
+        .block-container { padding: 3.5rem 0.75rem 1rem; }
+        h1 { font-size: 1.75rem !important; }
         [data-testid="stMetricValue"] { font-size: 1.3rem; }
         [data-testid="stMetricLabel"] { font-size: 0.75rem; }
+        [data-testid="stExpandSidebarButton"] { width: auto; }
+        [data-testid="stExpandSidebarButton"]::after {
+            content: "Menu e filtros"; font-size: 0.85rem; margin-left: 0.25rem;
+        }
     }
     </style>
     """,
     unsafe_allow_html=True,
+)
+# O Streamlit marca a página como "en"; leitores de tela precisam de pt-BR.
+st.html(
+    "<script>document.documentElement.lang = 'pt-BR'</script>",
+    unsafe_allow_javascript=True,
 )
 
 
@@ -51,9 +60,6 @@ def carregar_dados() -> pd.DataFrame:
 
 
 def main() -> None:
-    st.title("🍽️ Alimentação Escolar — Dashboard")
-    st.caption("Visão interativa da demanda de refeições por escola, tipo e polo.")
-
     try:
         df = carregar_dados()
     except Exception:
@@ -65,17 +71,20 @@ def main() -> None:
         )
         st.stop()
 
-    df_filtrado = filters.barra_lateral(df)
+    df_filtrado, recorte = filters.barra_lateral(df)
 
     def _slug(nome: str) -> str:
         sem_acento = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode()
         return sem_acento.lower().replace(" ", "-")
 
-    paginas_navegacao = [
-        st.Page(functools.partial(renderizar, df_filtrado), title=nome, url_path=_slug(nome))
+    paginas_navegacao = {
+        nome: st.Page(functools.partial(renderizar, df_filtrado), title=nome, url_path=_slug(nome))
         for nome, renderizar in paginas.PAGINAS.items()
-    ]
-    navegacao = st.navigation(paginas_navegacao, position="top")
+    }
+    st.session_state["paginas"] = paginas_navegacao  # para os st.page_link
+    navegacao = st.navigation(list(paginas_navegacao.values()), position="top")
+    st.title(navegacao.title)
+    st.caption(f"Alimentação Escolar · Recorte: {recorte}")
     navegacao.run()
 
 

@@ -18,7 +18,8 @@ def _selecionados_ou_todos(selecionados: list, opcoes: list) -> list:
     return selecionados if selecionados else opcoes
 
 
-def barra_lateral(df: pd.DataFrame) -> pd.DataFrame:
+def barra_lateral(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+    """Devolve os dados filtrados e a descrição do recorte ativo."""
     with st.sidebar:
         st.subheader("Filtros")
 
@@ -52,4 +53,11 @@ def barra_lateral(df: pd.DataFrame) -> pd.DataFrame:
             df_categoria["Escola"].isin(_selecionados_ou_todos(escolas_selecionadas, escolas))
         ]
 
-    return df_filtrado
+    selecoes = (
+        meses_selecionados, conjuntos_selecionados, polos_selecionados,
+        categorias_selecionadas, escolas_selecionadas,
+    )
+    partes = [
+        ", ".join(s) if len(s) <= 3 else f"{len(s)} selecionados" for s in selecoes if s
+    ]
+    return df_filtrado, " · ".join(partes) or "todos os dados"

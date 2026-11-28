@@ -6,6 +6,8 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
+from data import ordenar_meses
+
 REFEICOES = ["Desjejum", "Lanche", "Almoço", "Janta"]
 CORES_REFEICOES = {
     "Desjejum": "#4C78A8",
@@ -13,6 +15,36 @@ CORES_REFEICOES = {
     "Almoço": "#54A24B",
     "Janta": "#E45756",
 }
+# Cor fixa por polo (pelo número), igual em todos os gráficos e com qualquer filtro.
+_PALETA_POLOS = ["#83c9ff", "#0068c9", "#ffabab", "#ff2b2b", "#7defa1", "#29b09d", "#ffd16a"]
+
+
+def cores_polo(polos) -> dict:
+    def numero(polo) -> int:
+        return int("".join(filter(str.isdigit, str(polo))) or 1)
+
+    return {p: _PALETA_POLOS[(numero(p) - 1) % len(_PALETA_POLOS)] for p in polos}
+
+
+def _maiores_escolas(dados: pd.DataFrame, coluna: str, top_n: int | None) -> pd.DataFrame:
+    """Ordena do maior para o menor e corta nas `top_n` primeiras."""
+    dados = dados.sort_values(coluna, ascending=False)
+    return dados.head(top_n) if top_n else dados
+
+
+def _barras_por_escola(fig: go.Figure, escolas: list) -> go.Figure:
+    """Uma linha legível por escola, na ordem dada (primeira no topo), mesmo
+    quando a cor divide as barras em várias séries."""
+    fig.update_yaxes(
+        categoryorder="array", categoryarray=escolas[::-1], title="",
+        # Nomes longos encurtados no eixo (completos no hover), para sobrar
+        # espaço às barras no celular.
+        tickmode="array", tickvals=escolas,
+        ticktext=[e if len(e) <= 24 else e[:23] + "…" for e in escolas],
+    )
+    fig.update_xaxes(nticks=4)
+    fig.update_layout(height=max(400, 28 * len(escolas) + 120))
+    return fig
 
 
 def _agrupar_por_escola(df: pd.DataFrame, colunas: list[str]) -> pd.DataFrame:
@@ -25,20 +57,21 @@ def _agrupar_por_escola(df: pd.DataFrame, colunas: list[str]) -> pd.DataFrame:
 
 def grafico_total_por_escola(df: pd.DataFrame, top_n: int | None = None) -> go.Figure:
     """Ranking horizontal do total de refeições por escola."""
-    dados = _agrupar_por_escola(df, ["Total de refeições"])
-    dados = dados.sort_values("Total de refeições", ascending=True)
-    if top_n:
-        dados = dados.tail(top_n)
+    dados = _maiores_escolas(
+        _agrupar_por_escola(df, ["Total de refeições"]), "Total de refeições", top_n
+    )
     fig = px.bar(
         dados,
         x="Total de refeições",
         y="Escola",
         orientation="h",
-        color="Polo" if "Polo" in dados.columns else None,
+        color="Polo",
+        color_discrete_map=cores_polo(dados["Polo"]),
+        category_orders={"Polo": sorted(dados["Polo"].unique())},
         title="Total de refeições por escola",
     )
-    fig.update_layout(yaxis_title="", height=max(400, 22 * len(dados)))
-    return fig
+    fig.update_xaxes(tickformat=",.0f")
+    return _barras_por_escola(fig, dados["Escola"].tolist())
 
 
 def grafico_total_por_tipo(df: pd.DataFrame) -> go.Figure:
@@ -52,25 +85,26 @@ def grafico_total_por_tipo(df: pd.DataFrame) -> go.Figure:
         title="Total de refeições por tipo",
     )
     fig.update_layout(showlegend=False, xaxis_title="")
+    fig.update_yaxes(tickformat=",.0f")
     return fig
 
 
-def grafico_composicao_percentual(df: pd.DataFrame) -> go.Figure:
-    """Participação percentual de cada tipo de refeição por escola (100% empilhado)."""
+def grafico_composicao_percentual(df: pd.DataFrame, top_n: int | None = None) -> go.Figure:
+    """Participação percentual de cada tipo de refeição por escola (100% empilhado),
+    para as `top_n` escolas com mais refeições."""
     cols = [c for c in REFEICOES if c in df.columns]
     pct = _agrupar_por_escola(df, cols)
-    total_linha = pct[cols].sum(axis=1)
-    pct[cols] = pct[cols].div(total_linha, axis=0) * 100
-    pct = pct.assign(_total=total_linha).sort_values("_total", ascending=False).drop(columns="_total")
+    pct["_total"] = pct[cols].sum(axis=1)
+    pct = _maiores_escolas(pct, "_total", top_n)
+    pct[cols] = pct[cols].div(pct["_total"], axis=0) * 100
     fig = px.bar(
-        pct, x="Escola", y=cols, title="Composição percentual das refeições por escola",
+        pct, y="Escola", x=cols, orientation="h",
+        title="Composição percentual das refeições por escola",
         color_discrete_map=CORES_REFEICOES,
     )
-    fig.update_layout(
-        xaxis_title="", yaxis_title="Participação (%)",
-        legend_title="Refeição", xaxis_tickangle=-45, barmode="stack",
-    )
-    return fig
+    fig.update_layout(xaxis_title="Participação (%)", legend_title="Refeição", barmode="stack")
+    fig.update_traces(hovertemplate="%{y}<br>%{fullData.name}: %{x:.1f}%<extra></extra>")
+    return _barras_por_escola(fig, pct["Escola"].tolist())
 
 
 def grafico_por_polo(df: pd.DataFrame) -> go.Figure:
@@ -79,18 +113,23 @@ def grafico_por_polo(df: pd.DataFrame) -> go.Figure:
     agregado = agregado.sort_values("Total de refeições", ascending=False)
     fig = px.bar(
         agregado, x="Polo", y="Total de refeições", color="Polo",
+        color_discrete_map=cores_polo(agregado["Polo"]),
         title="Total de refeições por polo",
     )
     fig.update_layout(xaxis_title="", showlegend=False)
+    fig.update_yaxes(tickformat=",.0f")
     return fig
 
 
 def heatmap_media_diaria(df: pd.DataFrame) -> go.Figure:
     """Mapa de calor da média diária de refeições por escola e tipo."""
-    cols = [f"Média/dia - {c}" for c in REFEICOES if f"Média/dia - {c}" in df.columns]
-    agregado = _agrupar_por_escola(df, cols)
-    heat = agregado.set_index("Escola")[cols].fillna(0)
-    heat.columns = [c.replace("Média/dia - ", "") for c in heat.columns]
+    cols = [c for c in REFEICOES if c in df.columns]
+    # Meses sem nenhuma refeição lançada não contam como dias letivos.
+    mensal = df.dropna(subset=cols, how="all").groupby(["Escola", "Mês"]).agg(
+        {**{c: "sum" for c in cols}, "Dias letivos": "max"}
+    )
+    periodo = mensal.groupby("Escola").sum()
+    heat = periodo[cols].div(periodo["Dias letivos"], axis=0).round(1).fillna(0)
     fig = px.imshow(
         heat,
         color_continuous_scale="YlOrRd",
@@ -102,35 +141,53 @@ def heatmap_media_diaria(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def grafico_dias_letivos_vs_total(df: pd.DataFrame) -> go.Figure:
-    """Dispersão entre dias letivos e total de refeições, evidenciando outliers.
-    Turmas sem nenhuma refeição registrada no mês (ainda não lançado, por exemplo)
-    ficam de fora — não têm o que plotar num eixo de total de refeições."""
-    dados = df.dropna(subset=["Total de refeições"])
-    fig = px.scatter(
-        dados, x="Dias letivos", y="Total de refeições",
-        color="Polo" if "Polo" in dados.columns else None,
-        hover_name="Escola", size="Total de refeições",
-        title="Dias letivos x Total de refeições",
+def grafico_evolucao_mensal(df: pd.DataFrame) -> go.Figure:
+    """Total de refeições por mês, empilhado por tipo. Meses sem nenhum
+    lançamento ficam de fora."""
+    cols = [c for c in REFEICOES if c in df.columns]
+    mensal = df.groupby("Mês")[cols].sum(min_count=1).dropna(how="all")
+    meses = ordenar_meses(mensal.index)
+    fig = px.bar(
+        mensal.loc[meses].reset_index(), x="Mês", y=cols,
+        color_discrete_map=CORES_REFEICOES,
+        title="Total de refeições por mês",
     )
+    fig.update_layout(xaxis_title="", yaxis_title="Refeições", legend_title="Refeição")
+    fig.update_xaxes(
+        tickmode="array", tickvals=meses, ticktext=rotulos_curtos(meses)
+    )
+    fig.update_yaxes(tickformat=",.0f")
     return fig
 
 
+def rotulos_curtos(meses: list) -> list:
+    """"Fevereiro/2026" vira "Fev" (ou "Fev/26" se houver mais de um ano)."""
+    anos = {m.split("/")[-1] for m in meses}
+    return [m[:3] + (f"/{m[-2:]}" if len(anos) > 1 else "") for m in meses]
+
+
 _CORES_CONFORMIDADE = {
-    "Conforme": "#54A24B",
-    "Não conforme": "#E45756",
+    "Conforme": "#4C9BE8",
+    "Não conforme": "#F58518",
     "Não avaliável": "#B0B0B0",
 }
+
+
+def status_fnde_por_turma(df: pd.DataFrame) -> pd.DataFrame:
+    """Uma linha por turma (não por turma/mês): não conforme se falhou em
+    qualquer mês do filtro."""
+    return (
+        df.groupby(["Conjunto", "Escola", "Categoria"])["Conforme FNDE (Art. 14)"]
+        .apply(_status_fnde_por_escola)
+        .reset_index(name="Status")
+    )
 
 
 def grafico_conformidade_fnde(df: pd.DataFrame) -> go.Figure:
     """Quantidade de turmas conformes/não conformes/não avaliáveis por categoria,
     segundo o mínimo de refeições do Art. 14 da Resolução CD/FNDE nº 26/2013."""
-    rotulo = df["Conforme FNDE (Art. 14)"].map(
-        {True: "Conforme", False: "Não conforme"}
-    ).fillna("Não avaliável")
     contagem = (
-        df.assign(Status=rotulo)
+        status_fnde_por_turma(df)
         .groupby(["Categoria", "Status"], as_index=False)
         .size()
         .rename(columns={"size": "Turmas"})
@@ -190,21 +247,25 @@ def grafico_mapa_escolas(df: pd.DataFrame) -> go.Figure:
         color_discrete_map=_CORES_CONFORMIDADE,
         category_orders={"Status FNDE": list(_CORES_CONFORMIDADE.keys())},
         zoom=10.5, height=650,
-        title="Escolas no mapa (tamanho = total de refeições, cor = conformidade FNDE)",
+        title="Escolas no mapa",
     )
-    fig.update_layout(map_style="carto-darkmatter", margin=dict(l=0, r=0, t=60, b=0))
+    fig.update_layout(map_style="carto-darkmatter", margin=dict(l=0, r=0, t=40, b=0))
     return fig
 
 
 def grafico_dados_faltantes(df: pd.DataFrame) -> go.Figure:
     """Quantidade de valores ausentes por coluna de refeição (indica meses/tipos sem oferta)."""
     cols = [c for c in REFEICOES if c in df.columns]
-    faltantes = df[cols].isna().sum().reset_index()
-    faltantes.columns = ["Refeição", "Escolas sem registro"]
+    faltantes = pd.DataFrame(
+        {
+            "Refeição": cols,
+            "Escolas sem registro": [df.loc[df[c].isna(), "Escola"].nunique() for c in cols],
+        }
+    )
     fig = px.bar(
         faltantes, x="Refeição", y="Escolas sem registro", color="Refeição",
         color_discrete_map=CORES_REFEICOES,
-        title="Escolas sem registro por tipo de refeição",
+        title="Escolas sem registro em alguma turma/mês, por refeição",
     )
     fig.update_layout(showlegend=False, xaxis_title="")
     return fig
@@ -222,7 +283,7 @@ def grafico_perfil_escola(linha: pd.Series) -> go.Figure:
     return fig
 
 
-def _media_diaria_por_escola_mes(df: pd.DataFrame) -> pd.DataFrame:
+def media_diaria_por_escola_mes(df: pd.DataFrame) -> pd.DataFrame:
     """Agrega do grão turma/mês para escola/mês e recalcula a média/dia.
 
     Somar a coluna ``Média/dia`` entre turmas/meses infla a escola (era o bug
@@ -246,15 +307,23 @@ def _media_diaria_por_escola_mes(df: pd.DataFrame) -> pd.DataFrame:
     return agregado
 
 
+def media_diaria_periodo(df: pd.DataFrame) -> pd.Series:
+    """Média de refeições/dia de cada escola no período: total ÷ dias letivos
+    dos meses com algum lançamento. É a única definição usada nos cartões."""
+    mensal = media_diaria_por_escola_mes(df)
+    cols = [c for c in REFEICOES if c in mensal.columns]
+    mensal = mensal.dropna(subset=cols, how="all")
+    total = mensal[cols].sum(axis=1).groupby(mensal["Escola"]).sum()
+    return total / mensal.groupby("Escola")["Dias letivos"].sum()
+
+
 def grafico_comparacao_escola(linhas_escola: pd.DataFrame, df: pd.DataFrame) -> go.Figure:
     """Compara a média/dia da escola com a média do polo e a média geral, por mês.
 
-    Tudo no grão escola/mês (ver ``_media_diaria_por_escola_mes``) e restrito ao
+    Tudo no grão escola/mês (ver ``media_diaria_por_escola_mes``) e restrito ao
     mesmo regime da escola (Integral ou Parcial), para não misturar escalas
     muito diferentes. Cada faceta é um tipo de refeição, com um grupo de barras
     por mês."""
-    from data import ordenar_meses
-
     escola = linhas_escola["Escola"].iloc[0] if "Escola" in linhas_escola.columns else "Escola"
     polo = linhas_escola["Polo"].iloc[0] if "Polo" in linhas_escola.columns else None
     regime = linhas_escola["Regime"].iloc[0] if "Regime" in linhas_escola.columns else None
@@ -262,7 +331,7 @@ def grafico_comparacao_escola(linhas_escola: pd.DataFrame, df: pd.DataFrame) -> 
     base = df
     if "Regime" in df.columns and pd.notna(regime):
         base = df.loc[df["Regime"] == regime]
-    base = _media_diaria_por_escola_mes(base)
+    base = media_diaria_por_escola_mes(base)
     media_cols = [f"Média/dia - {c}" for c in REFEICOES if f"Média/dia - {c}" in base.columns]
     rotulos = [c.replace("Média/dia - ", "") for c in media_cols]
 
@@ -289,13 +358,14 @@ def grafico_comparacao_escola(linhas_escola: pd.DataFrame, df: pd.DataFrame) -> 
     titulo_regime = f" — {regime}" if regime else ""
     fig = px.bar(
         comparacao, x="Mês", y="Média/dia", color="Referência",
-        facet_col="Refeição", facet_col_wrap=2, barmode="group",
+        facet_col="Refeição", facet_col_wrap=1, barmode="group", facet_row_spacing=0.07,
         category_orders={
             "Mês": meses, "Refeição": rotulos,
             "Referência": [nome_escola, nome_polo, nome_geral],
         },
         title=f"Escola x média do polo x média geral por mês{titulo_regime} (refeições/dia)",
     )
-    fig.update_layout(xaxis_title="", height=650)
-    fig.update_xaxes(tickangle=-30)
+    fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+    fig.update_layout(height=800)
+    fig.update_xaxes(title="", tickmode="array", tickvals=meses, ticktext=rotulos_curtos(meses))
     return fig
