@@ -89,7 +89,7 @@ def renderizar(df: pd.DataFrame) -> None:
     if matriculados and matriculados > 0:
         st.caption(
             f"Refeições por matriculado: {formatar(linha['Total de refeições'] / matriculados, 1)} "
-            f"no período ({formatar(linha['Total de refeições'])} refeições / "
+            f"nos meses filtrados ({formatar(linha['Total de refeições'])} refeições / "
             f"{formatar(matriculados)} matriculados)."
         )
 
@@ -105,18 +105,18 @@ def renderizar(df: pd.DataFrame) -> None:
         with st.container(border=True):
             grafico(charts.grafico_comparacao_escola(linhas, df))
 
-    regime = linhas["Regime"].iloc[0] if "Regime" in linhas.columns else None
-    base = df if regime is None or pd.isna(regime) else df.loc[df["Regime"] == regime]
+    periodo = linhas["Período"].iloc[0] if "Período" in linhas.columns else None
+    base = df if periodo is None or pd.isna(periodo) else df.loc[df["Período"] == periodo]
     media_escola = linha["Média/dia - Total"]
     media_geral = charts.media_diaria_periodo(base).mean()
     if pd.notna(media_escola):
         diferenca = media_escola - media_geral
         sinal = "acima" if diferenca >= 0 else "abaixo"
-        rotulo_regime = f" do regime {regime}" if pd.notna(regime) else ""
+        rotulo_periodo = f" do período {periodo}" if pd.notna(periodo) else ""
         st.caption(
             f"Média/dia desta escola: {formatar(media_escola, 1)}, "
             f"{formatar(abs(diferenca), 1)} refeições {sinal} da média das escolas"
-            f"{rotulo_regime} ({formatar(media_geral, 1)})."
+            f"{rotulo_periodo} ({formatar(media_geral, 1)})."
         )
 
     with st.expander("Ver linhas completas de dados"):

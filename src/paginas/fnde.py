@@ -28,7 +28,7 @@ def renderizar(df: pd.DataFrame) -> None:
     st.info(
         "**O que é verificado:** o Art. 14 da "
         f"[Resolução CD/FNDE nº 26/2013]({_URL_RESOLUCAO}) exige um número mínimo de "
-        "refeições conforme a categoria/regime da turma: creche em tempo integral ou "
+        "refeições conforme a categoria/período da turma: creche em tempo integral ou "
         "tempo integral (Mais Educação) → **mínimo 3 refeições** (cobrindo 70% das "
         "necessidades nutricionais diárias); creche em período parcial → **mínimo 2** "
         "(30%). Para educação básica em período parcial fora de creche, a resolução "
@@ -73,19 +73,19 @@ def renderizar(df: pd.DataFrame) -> None:
                 f"{len(nao_conformes_df)} registro(s) mensal(is)."
             )
             colunas = [
-                "Mês", "Conjunto", "Polo", "Escola", "Categoria", "Regime",
+                "Mês", "Conjunto", "Polo", "Escola", "Categoria", "Período",
                 "Matriculados",
                 *[c for c in charts.REFEICOES if c in nao_conformes_df.columns],
                 "Refeições servidas", "Mínimo FNDE (Art. 14)",
             ]
             st.dataframe(
-                nao_conformes_df[colunas].sort_values(["Regime", "Refeições servidas"]),
+                nao_conformes_df[colunas].sort_values(["Período", "Refeições servidas"]),
                 use_container_width=True,
                 hide_index=True,
             )
 
     with st.expander("Ver registros não avaliáveis (sem piso fixo ou sem refeições lançadas)"):
-        colunas = ["Mês", "Conjunto", "Polo", "Escola", "Categoria", "Regime", "Refeições servidas"]
+        colunas = ["Mês", "Conjunto", "Polo", "Escola", "Categoria", "Período", "Refeições servidas"]
         st.dataframe(
             df.loc[df["Conforme FNDE (Art. 14)"].isna(), colunas],
             use_container_width=True,
@@ -94,7 +94,7 @@ def renderizar(df: pd.DataFrame) -> None:
 
     with st.expander("Ver todos os dados de conformidade"):
         colunas = [
-            "Mês", "Conjunto", "Polo", "Escola", "Categoria", "Regime",
+            "Mês", "Conjunto", "Polo", "Escola", "Categoria", "Período",
             "Refeições servidas", "Mínimo FNDE (Art. 14)", "Conforme FNDE (Art. 14)",
         ]
         st.dataframe(df[colunas], use_container_width=True, hide_index=True)

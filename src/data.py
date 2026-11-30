@@ -22,6 +22,8 @@ import urllib.parse
 
 import pandas as pd
 
+from territorios import territorio_da_escola
+
 REFEICOES = ["Desjejum", "Lanche", "Almoço", "Janta"]
 
 # Colunas de acompanhamento da planilha (TRUE/FALSE por turma/mês).
@@ -29,21 +31,15 @@ FLAGS = ["Visita técnica", "Checklist", "Reunião", "Denúncia"]
 
 PLANILHA_ID = "1nnJbOgg5OGli_5m-cm90A3qKT2xgZynV-0nwWtbV2iI"
 
-# Nome exibido na dashboard -> nome da aba na planilha.
+# Nome da aba na planilha -> (conjunto, período de atendimento). O período é
+# usado para aplicar a Resolução FNDE abaixo.
 ABAS = {
-    "Unidades Integrais - Ensino Fundamental": "Integrais",
-    "Unidades Municipais de Educação Infantil (UMEI) - Integrais": "Base UMEI",
-    "Unidades Escolar - Parcial - Ensino Fundamental": "Base Parcial",
+    "Integrais": ("Ensino Fundamental", "Integral"),
+    "Base UMEI": ("UMEI - Educação Infantil", "Integral"),
+    "Base Parcial": ("Ensino Fundamental", "Parcial"),
 }
 
-# Regime de atendimento de cada conjunto (usado para aplicar a Resolução FNDE abaixo).
-REGIME_POR_CONJUNTO = {
-    "Unidades Integrais - Ensino Fundamental": "Integral",
-    "Unidades Municipais de Educação Infantil (UMEI) - Integrais": "Integral",
-    "Unidades Escolar - Parcial - Ensino Fundamental": "Parcial",
-}
-
-# Quantidade mínima de refeições por categoria/regime, conforme o Art. 14 da
+# Quantidade mínima de refeições por categoria/período, conforme o Art. 14 da
 # Resolução CD/FNDE nº 26/2013, Seção II (Da Oferta da Alimentação nas Escolas):
 # https://www.gov.br/fnde/pt-br/acesso-a-informacao/legislacao/resolucoes/2013/resolucao-cd-fnde-no-26-de-17-de-junho-de-2013
 #   - Creche em tempo integral / tempo integral (Mais Educação): >=3 refeições
@@ -56,9 +52,9 @@ REGIME_POR_CONJUNTO = {
 # IMPORTANTE: isso verifica só a QUANTIDADE de refeições. A resolução também exige
 # que elas cubram esses percentuais de necessidades nutricionais diárias, o que não
 # dá para conferir com esta planilha (não há dados de calorias/nutrientes).
-def _minimo_fnde(categoria: str, regime: str) -> int | None:
+def _minimo_fnde(categoria: str, periodo: str) -> int | None:
     eh_creche = categoria.startswith("Creche")
-    if regime == "Integral":
+    if periodo == "Integral":
         return 3
     if eh_creche:
         return 2
@@ -231,8 +227,8 @@ def ordenar_meses(meses: list[str]) -> list[str]:
 def total_matriculados(df: pd.DataFrame) -> float:
     """Soma os matriculados sem duplicar: a planilha repete o total da escola
     em cada linha de turma/modalidade e em cada mês, então usa o máximo por
-    (Conjunto, Escola) antes de somar."""
-    chaves = [c for c in ("Conjunto", "Escola") if c in df.columns]
+    (Conjunto, Período, Escola) antes de somar."""
+    chaves = [c for c in ("Conjunto", "Período", "Escola") if c in df.columns]
     if not chaves or "Matriculados" not in df.columns:
         return float("nan")
     return df.groupby(chaves)["Matriculados"].max().sum()
@@ -319,19 +315,20 @@ def _carregar_aba(nome_aba: str) -> pd.DataFrame:
 
 
 def carregar_combinado() -> pd.DataFrame:
-    """Concatena os 3 conjuntos numa única tabela, já com Conjunto/Regime e a
+    """Concatena os 3 conjuntos numa única tabela, já com Conjunto/Período e a
     conformidade com a quantidade mínima de refeições do Art. 14 da Res. FNDE 26/2013."""
     partes = []
-    for nome_exibido, nome_aba in ABAS.items():
+    for nome_aba, (conjunto, periodo) in ABAS.items():
         parte = _carregar_aba(nome_aba)
-        parte.insert(0, "Conjunto", nome_exibido)
-        parte.insert(1, "Regime", REGIME_POR_CONJUNTO[nome_exibido])
+        parte.insert(0, "Conjunto", conjunto)
+        parte.insert(1, "Período", periodo)
         partes.append(parte)
 
     df = pd.concat(partes, ignore_index=True)
+    df.insert(2, "Território", df["Escola"].map(territorio_da_escola))
     df["Refeições servidas"] = df[REFEICOES].notna().sum(axis=1)
     df["Mínimo FNDE (Art. 14)"] = pd.array(
-        [_minimo_fnde(cat, reg) for cat, reg in zip(df["Categoria"], df["Regime"])],
+        [_minimo_fnde(cat, reg) for cat, reg in zip(df["Categoria"], df["Período"])],
         dtype="Int64",
     )
     df["Conforme FNDE (Art. 14)"] = (

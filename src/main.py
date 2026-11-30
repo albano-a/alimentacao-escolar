@@ -32,6 +32,9 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+    /* Indicadores centralizados (rótulo, valor e ícone de ajuda). */
+    [data-testid="stMetric"] { text-align: center; }
+    [data-testid="stMetricLabel"] { display: flex; width: 100%; justify-content: center; }
     @media (max-width: 640px) {
         .block-container { padding: 3.5rem 0.75rem 1rem; }
         h1 { font-size: 1.75rem !important; }

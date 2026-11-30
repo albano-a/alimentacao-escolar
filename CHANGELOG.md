@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-29
+
+- "Regime" passou a se chamar "Período".
+- "Conjunto" mostra só o tipo de unidade, sem repetir Integral/Parcial.
+- Novo filtro de Período na barra lateral.
+- Novo filtro de Território (Divisão por Território 2026).
+- Indicadores centralizados nos cartões.
+
 ## 2026-11-28
 
 ### Corrigido: dados corretos exibidos de forma errada

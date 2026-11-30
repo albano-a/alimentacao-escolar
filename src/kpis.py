@@ -29,7 +29,7 @@ def renderizar(df: pd.DataFrame) -> None:
         (
             "Total de refeições",
             formatar(total_refeicoes),
-            f"Soma dos meses filtrados. Refeições por matriculado no período: {formatar(per_capita, 1)}.",
+            f"Soma dos meses filtrados. Refeições por matriculado nos meses filtrados: {formatar(per_capita, 1)}.",
         ),
     ]
     # Com categorias de escalas muito diferentes, uma média única não diz nada:
@@ -55,7 +55,7 @@ def renderizar(df: pd.DataFrame) -> None:
 
 def _renderizar_por_tipo(df: pd.DataFrame) -> None:
     with st.container(border=True):
-        st.caption("Somatório por tipo de refeição")
+        st.caption("Somatório por tipo de refeição", text_alignment="center")
         cartoes([(tipo, formatar(df[tipo].sum())) for tipo in REFEICOES])
 
 
@@ -65,10 +65,10 @@ def _renderizar_por_categoria(df: pd.DataFrame, grupos_presentes) -> None:
         return
 
     with st.container(border=True):
-        st.caption("Medidores por categoria")
+        st.caption("Medidores por categoria", text_alignment="center")
         for grupo in grupos:
             sub = df[df["Grupo categoria"] == grupo]
-            st.markdown(f"**{grupo}**")
+            st.markdown(f"**{grupo}**", text_alignment="center")
             cartoes(
                 [
                     ("Escolas", formatar(sub["Escola"].nunique())),

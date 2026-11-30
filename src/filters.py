@@ -1,4 +1,4 @@
-"""Barra lateral: filtros (Conjunto, Polo, Categoria, Escola). A navegação entre
+"""Barra lateral: filtros (Mês, Conjunto, Período, Território, Polo, Categoria, Escola). A navegação entre
 páginas fica numa navbar no topo (ver main.py), não mais aqui.
 
 Os multiselects começam vazios (nada pré-selecionado como "pill") e nenhuma
@@ -33,9 +33,21 @@ def barra_lateral(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
         )
         df_conjunto = df_mes[df_mes["Conjunto"].isin(_selecionados_ou_todos(conjuntos_selecionados, conjuntos))]
 
-        polos = sorted(df_conjunto["Polo"].dropna().unique())
+        periodos = sorted(df_conjunto["Período"].dropna().unique())
+        periodos_selecionados = st.multiselect("Período", periodos, placeholder="Todos os períodos")
+        df_periodo = df_conjunto[df_conjunto["Período"].isin(_selecionados_ou_todos(periodos_selecionados, periodos))]
+
+        territorios = sorted(df_periodo["Território"].unique())
+        territorios_selecionados = st.multiselect(
+            "Território", territorios, placeholder="Todos os territórios"
+        )
+        df_territorio = df_periodo[
+            df_periodo["Território"].isin(_selecionados_ou_todos(territorios_selecionados, territorios))
+        ]
+
+        polos = sorted(df_territorio["Polo"].dropna().unique())
         polos_selecionados = st.multiselect("Polo", polos, placeholder="Todos os polos")
-        df_polo = df_conjunto[df_conjunto["Polo"].isin(_selecionados_ou_todos(polos_selecionados, polos))]
+        df_polo = df_territorio[df_territorio["Polo"].isin(_selecionados_ou_todos(polos_selecionados, polos))]
 
         categorias = sorted(df_polo["Categoria"].dropna().unique())
         categorias_selecionadas = st.multiselect(
@@ -54,7 +66,8 @@ def barra_lateral(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
         ]
 
     selecoes = (
-        meses_selecionados, conjuntos_selecionados, polos_selecionados,
+        meses_selecionados, conjuntos_selecionados, periodos_selecionados,
+        territorios_selecionados, polos_selecionados,
         categorias_selecionadas, escolas_selecionadas,
     )
     partes = [

@@ -9,7 +9,7 @@ import streamlit as st
 def cartoes(itens: list[tuple]) -> None:
     """Indicadores (rótulo, valor[, ajuda]) que quebram de linha conforme a
     largura, sem cortar os números."""
-    with st.container(horizontal=True, gap="medium"):
+    with st.container(horizontal=True, horizontal_alignment="center", gap="medium"):
         for rotulo, valor, *ajuda in itens:
             st.metric(rotulo, valor, help=ajuda[0] if ajuda else None, width="content")
 

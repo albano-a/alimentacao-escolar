@@ -93,7 +93,10 @@ def _acompanhamento(df: pd.DataFrame) -> None:
         return df.loc[df[flag].eq(True), "Escola"].nunique()
 
     with st.container(border=True):
-        st.caption("Acompanhamento (escolas com registro na planilha em algum mês do filtro)")
+        st.caption(
+            "Acompanhamento (escolas com registro na planilha em algum mês do filtro)",
+            text_alignment="center",
+        )
         cartoes([(flag, formatar(escolas_com(flag))) for flag in flags_presentes])
         with st.expander("Ver registros com acompanhamento"):
             colunas = ["Mês", "Polo", "Escola", "Categoria", *flags_presentes]

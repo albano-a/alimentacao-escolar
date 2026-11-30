@@ -177,7 +177,7 @@ def status_fnde_por_turma(df: pd.DataFrame) -> pd.DataFrame:
     """Uma linha por turma (não por turma/mês): não conforme se falhou em
     qualquer mês do filtro."""
     return (
-        df.groupby(["Conjunto", "Escola", "Categoria"])["Conforme FNDE (Art. 14)"]
+        df.groupby(["Conjunto", "Período", "Escola", "Categoria"])["Conforme FNDE (Art. 14)"]
         .apply(_status_fnde_por_escola)
         .reset_index(name="Status")
     )
@@ -291,7 +291,7 @@ def media_diaria_por_escola_mes(df: pd.DataFrame) -> pd.DataFrame:
     letivos do mês (máximo entre as turmas — são sempre iguais no mesmo
     escola/mês), obtendo uma média/dia por escola/mês comparável."""
     cols = [c for c in REFEICOES if c in df.columns]
-    chaves = [c for c in ["Mês", "Escola", "Polo", "Regime"] if c in df.columns]
+    chaves = [c for c in ["Mês", "Escola", "Polo", "Período"] if c in df.columns]
     if not chaves:
         return pd.DataFrame()
     agregado = df.groupby(chaves, as_index=False).agg(
@@ -321,16 +321,16 @@ def grafico_comparacao_escola(linhas_escola: pd.DataFrame, df: pd.DataFrame) -> 
     """Compara a média/dia da escola com a média do polo e a média geral, por mês.
 
     Tudo no grão escola/mês (ver ``media_diaria_por_escola_mes``) e restrito ao
-    mesmo regime da escola (Integral ou Parcial), para não misturar escalas
+    mesmo período da escola (Integral ou Parcial), para não misturar escalas
     muito diferentes. Cada faceta é um tipo de refeição, com um grupo de barras
     por mês."""
     escola = linhas_escola["Escola"].iloc[0] if "Escola" in linhas_escola.columns else "Escola"
     polo = linhas_escola["Polo"].iloc[0] if "Polo" in linhas_escola.columns else None
-    regime = linhas_escola["Regime"].iloc[0] if "Regime" in linhas_escola.columns else None
+    periodo = linhas_escola["Período"].iloc[0] if "Período" in linhas_escola.columns else None
 
     base = df
-    if "Regime" in df.columns and pd.notna(regime):
-        base = df.loc[df["Regime"] == regime]
+    if "Período" in df.columns and pd.notna(periodo):
+        base = df.loc[df["Período"] == periodo]
     base = media_diaria_por_escola_mes(base)
     media_cols = [f"Média/dia - {c}" for c in REFEICOES if f"Média/dia - {c}" in base.columns]
     rotulos = [c.replace("Média/dia - ", "") for c in media_cols]
@@ -338,8 +338,8 @@ def grafico_comparacao_escola(linhas_escola: pd.DataFrame, df: pd.DataFrame) -> 
     meses = ordenar_meses([m for m in linhas_escola["Mês"].dropna().unique()]) if "Mês" in linhas_escola.columns else []
     escola_mes = base.loc[base["Escola"] == escola].set_index("Mês") if not base.empty else pd.DataFrame()
     nome_escola = str(escola)
-    nome_polo = f"Média do {polo} ({regime})" if polo and regime else f"Média do {polo}" if polo else "Média do polo"
-    nome_geral = f"Média geral ({regime})" if regime else "Média geral"
+    nome_polo = f"Média do {polo} ({periodo})" if polo and periodo else f"Média do {polo}" if polo else "Média do polo"
+    nome_geral = f"Média geral ({periodo})" if periodo else "Média geral"
 
     registros = []
     for mes in meses:
@@ -355,7 +355,7 @@ def grafico_comparacao_escola(linhas_escola: pd.DataFrame, df: pd.DataFrame) -> 
             registros.append({"Mês": mes, "Refeição": rot, "Média/dia": vp, "Referência": nome_polo})
             registros.append({"Mês": mes, "Refeição": rot, "Média/dia": vg, "Referência": nome_geral})
     comparacao = pd.DataFrame(registros)
-    titulo_regime = f" — {regime}" if regime else ""
+    titulo_periodo = f" — {periodo}" if periodo else ""
     fig = px.bar(
         comparacao, x="Mês", y="Média/dia", color="Referência",
         facet_col="Refeição", facet_col_wrap=1, barmode="group", facet_row_spacing=0.07,
@@ -363,7 +363,7 @@ def grafico_comparacao_escola(linhas_escola: pd.DataFrame, df: pd.DataFrame) -> 
             "Mês": meses, "Refeição": rotulos,
             "Referência": [nome_escola, nome_polo, nome_geral],
         },
-        title=f"Escola x média do polo x média geral por mês{titulo_regime} (refeições/dia)",
+        title=f"Escola x média do polo x média geral por mês{titulo_periodo} (refeições/dia)",
     )
     fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
     fig.update_layout(height=800)
