@@ -336,4 +336,7 @@ def carregar_combinado() -> pd.DataFrame:
     ).astype("boolean")
     # Mês sem nenhuma refeição lançada é falta de dado, não descumprimento.
     df.loc[df["Refeições servidas"] == 0, "Conforme FNDE (Art. 14)"] = pd.NA
+    # Janeiro é mês de exceção: a Fundação Municipal de Saúde responde pela
+    # alimentação nos cursos de férias, então não há avaliação de conformidade.
+    df.loc[df["Mês"].str.startswith("Janeiro"), "Conforme FNDE (Art. 14)"] = pd.NA
     return df

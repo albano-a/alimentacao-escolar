@@ -35,6 +35,8 @@ def renderizar(df: pd.DataFrame) -> None:
         "não fixa uma quantidade mínima — 1 refeição já atende a 20% e 2 ou mais "
         "atende a 30% — por isso essas turmas aparecem como **não avaliáveis** aqui. "
         "Meses sem nenhuma refeição lançada também não são avaliados.\n\n"
+        "**Janeiro é mês de exceção:** a Fundação Municipal de Saúde é responsável "
+        "pela alimentação nos cursos de férias, então não há avaliação de conformidade.\n\n"
         "**O que NÃO é verificado:** os percentuais de necessidades nutricionais "
         "diárias, os limites de sódio/açúcar/gordura (Art. 16) e os testes de "
         "aceitabilidade (Art. 17) exigem dados de composição nutricional que esta "
@@ -84,7 +86,7 @@ def renderizar(df: pd.DataFrame) -> None:
                 hide_index=True,
             )
 
-    with st.expander("Ver registros não avaliáveis (sem piso fixo ou sem refeições lançadas)"):
+    with st.expander("Ver registros não avaliáveis (sem piso fixo, sem refeições lançadas ou janeiro)"):
         colunas = ["Mês", "Conjunto", "Polo", "Escola", "Categoria", "Período", "Refeições servidas"]
         st.dataframe(
             df.loc[df["Conforme FNDE (Art. 14)"].isna(), colunas],

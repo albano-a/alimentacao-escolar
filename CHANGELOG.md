@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03
+
+- Janeiro passou a ser mês de exceção: não tem avaliação de conformidade FNDE, pois a
+  Fundação Municipal de Saúde é responsável pela alimentação nos cursos de férias.
+  As refeições de janeiro continuam nos totais.
+
 ## 2026-11-29
 
 - "Regime" passou a se chamar "Período".
